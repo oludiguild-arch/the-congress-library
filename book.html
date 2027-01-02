@@ -38,7 +38,7 @@
 <a class="back" href="./">← Back to the public library</a>
 <div id="message" class="status">Loading book details…</div>
 <section id="book" class="layout" hidden>
-<aside class="panel"><img id="cover" class="cover" alt="Book cover"><div class="actions"><button id="readBtn">Read Online</button><button id="downloadBtn" class="secondary">Download PDF</button></div><button id="shareBtn" class="secondary" style="width:100%">Share this book</button></aside>
+<aside class="panel"><img id="cover" class="cover" alt="Book cover"><div class="actions"><button id="readBtn">Read Online</button><button id="downloadBtn" class="secondary">Download PDF</button></div><button id="shareBtn" class="secondary" style="width:100%" type="button" onclick="document.getElementById(\'shareDialog\').hidden=false">Share this book</button></aside>
 <article class="panel"><div class="eyebrow">The Congress Library · Public book</div><h1 id="title"></h1><p class="muted" id="author"></p><p id="description"></p><p class="muted" id="edition"></p><p class="muted" id="language"></p><div class="status ok">Free to read online. No publisher account is needed.</div></article>
 </section>
 <div id="shareDialog" class="share-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="shareHeading">
@@ -91,7 +91,7 @@ try{
  $("shareDialog").addEventListener("click",e=>{if(e.target===$("shareDialog"))$("shareDialog").hidden=true});
  const bookUrl=()=>location.href;
  const shareText=()=> "Read "+(book.title||"this book")+" at The Congress Library";
- const openShare=url=>window.open(url,"_blank","noopener,noreferrer");
+ const openShare=url=>{location.href=url};
  $("shareDevice").onclick=async()=>{if(navigator.share){try{await navigator.share({title:book.title||"The Congress Library",text:shareText(),url:bookUrl()});$("shareDialog").hidden=true}catch(e){if(e.name!=="AbortError")$("shareStatus").textContent="Your device could not open its share menu. Choose another option below."}}else $("shareStatus").textContent="Your browser does not provide a system share menu. Choose WhatsApp, Telegram, Facebook, Email or Copy link.";};
  $("shareWhatsApp").onclick=()=>openShare("https://wa.me/?text="+encodeURIComponent(shareText()+" "+bookUrl()));
  $("shareTelegram").onclick=()=>openShare("https://t.me/share/url?url="+encodeURIComponent(bookUrl())+"&text="+encodeURIComponent(shareText()));
