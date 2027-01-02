@@ -83,12 +83,20 @@ async function resumableUpload(bucket,path,file,onProgress){
  const type=bucket==="book-files"?"application/pdf":(file.type||"application/octet-stream");
  return new Promise((resolve,reject)=>{
   const upload=new tus.Upload(file,{
-   endpoint:"https://nssjwstnfpgxlexygrno.storage.supabase.co/storage/v1/upload/resumable",
+   endpoint:"https://nssjwstnfpgxlexygrno.supabase.co/storage/v1/upload/resumable",
    retryDelays:[0,2000,5000,10000,20000],
    headers:{authorization:"Bearer "+token,apikey:SUPABASE_KEY},
    metadata:{bucketName:bucket,objectName:path,contentType:type,cacheControl:"3600"},
    chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
-   onError:err=>reject(err),
+   onError:err=>{
+    const response=err?.originalResponse;
+    const status=response?.getStatus?.();
+    const body=response?.getBody?.();
+    let detail=err?.message||"Upload request failed";
+    if(status)detail+=" (HTTP "+status+")";
+    if(body)detail+=": "+String(body).slice(0,500);
+    reject(Error(detail));
+   },
    onProgress:(sent,total)=>onProgress(total?Math.round(sent/total*100):0,sent,total),
    onSuccess:()=>resolve({path})
   });
