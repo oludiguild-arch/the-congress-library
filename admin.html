@@ -64,6 +64,37 @@ document.addEventListener("change",e=>{
  }
 });
 document.addEventListener("input",e=>{if(e.target.form?.id==="bookform"&&e.target.name&&e.target.type!=="file"){const key="tcl-book-draft-"+session.user.id;let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(_){}saved[e.target.name]=e.target.value;localStorage.setItem(key,JSON.stringify(saved))}});document.addEventListener("change",e=>{if(e.target.form?.id==="bookform"&&e.target.name&&e.target.type!=="file"){const key="tcl-book-draft-"+session.user.id;let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(_){}saved[e.target.name]=e.target.value;localStorage.setItem(key,JSON.stringify(saved))}});
+let tusLibraryPromise=null;
+async function ensureTus(){
+ if(window.tus?.Upload)return window.tus;
+ if(!tusLibraryPromise)tusLibraryPromise=(async()=>{
+  const urls=["https://cdn.jsdelivr.net/npm/tus-js-client@4/dist/tus.min.js","https://unpkg.com/tus-js-client@4/dist/tus.min.js"];
+  for(const src of urls){
+   try{await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=resolve;s.onerror=()=>reject(Error("Could not load resumable upload library"));document.head.appendChild(s)});if(window.tus?.Upload)return window.tus}catch(err){console.warn("TUS library source failed",src,err)}
+  }
+  throw Error("The resumable upload service could not load. Check your connection and refresh the page.");
+ })();
+ return tusLibraryPromise;
+}
+async function resumableUpload(bucket,path,file,onProgress){
+ const tus=await ensureTus();
+ const {data,error}=await db.auth.getSession();if(error)throw error;
+ const token=data.session?.access_token;if(!token)throw Error("Your staff session has expired. Sign in again.");
+ const type=bucket==="book-files"?"application/pdf":(file.type||"application/octet-stream");
+ return new Promise((resolve,reject)=>{
+  const upload=new tus.Upload(file,{
+   endpoint:"https://nssjwstnfpgxlexygrno.storage.supabase.co/storage/v1/upload/resumable",
+   retryDelays:[0,2000,5000,10000,20000],
+   headers:{authorization:"Bearer "+token,apikey:SUPABASE_KEY},
+   metadata:{bucketName:bucket,objectName:path,contentType:type,cacheControl:"3600"},
+   chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
+   onError:err=>reject(err),
+   onProgress:(sent,total)=>onProgress(total?Math.round(sent/total*100):0,sent,total),
+   onSuccess:()=>resolve({path})
+  });
+  upload.start();
+ });
+}
 async function submitBook(e){
  e.preventDefault();const f=e.target,d=new FormData(f),cover=selectedCover||d.get("cover"),file=selectedPdf||d.get("file"),button=$("submitbook");
  if(!cover||!cover.size||!file||!file.size)return msg("submitmsg","Please select both the book-cover image and PDF manuscript.");
@@ -73,24 +104,26 @@ async function submitBook(e){
  if(file.size>40*1024*1024)return msg("submitmsg","PDF is larger than 40 MB.");
  if(!file.name.toLowerCase().endsWith(".pdf")||(file.type&&file.type!=="application/pdf"))return msg("submitmsg","The manuscript must be a PDF file.");
  const head=new TextDecoder().decode(await file.slice(0,5).arrayBuffer());if(head!=="%PDF-")return msg("submitmsg","This does not appear to be a valid PDF. Please select the correct document.");
- button.disabled=true;
- const id=crypto.randomUUID(),prefix=session.user.id+"/"+id,safe=n=>n.replace(/[^\\w.-]/g,"_"),cp=prefix+"-"+safe(cover.name),fp=prefix+"-"+safe(file.name);
- let cu=false,fu=false;
+ button.disabled=true;const id=crypto.randomUUID(),prefix=session.user.id+"/"+id,safe=n=>n.replace(/[^\\w.-]/g,"_"),cp=prefix+"-"+safe(cover.name),fp=prefix+"-"+safe(file.name);let cu=false,fu=false;
  try{
-  button.textContent="Uploading cover…";msg("submitmsg","Uploading book cover. Please keep this page open.");
-  let r=await db.storage.from("book-covers").upload(cp,cover,{contentType:cover.type||"image/"+ext});
-  if(r.error)throw Error("Cover upload failed: "+r.error.message);cu=true;
-  button.textContent="Uploading PDF…";msg("submitmsg","Cover uploaded. Uploading manuscript…");
-  r=await db.storage.from("book-files").upload(fp,file,{contentType:"application/pdf"});
-  if(r.error)throw Error("PDF upload failed: "+r.error.message);fu=true;
-  button.textContent="Saving…";msg("submitmsg","Both files uploaded. Saving publication details…");
+  button.textContent="Preparing upload…";msg("submitmsg","Preparing a resumable upload. Your files can retry automatically if the connection drops.");
+  await ensureTus();
+  button.textContent="Uploading cover…";
+  await resumableUpload("book-covers",cp,cover,(pct,sent,total)=>msg("submitmsg","Uploading cover: "+pct+"% ("+(sent/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB)."));
+  cu=true;
+  button.textContent="Uploading manuscript…";
+  await resumableUpload("book-files",fp,file,(pct,sent,total)=>msg("submitmsg","Uploading PDF: "+pct+"% ("+(sent/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB)."));
+  fu=true;
+  button.textContent="Saving submission…";msg("submitmsg","Both files reached storage. Saving publication details…");
   const {error}=await db.from("books").insert({title:d.get("title"),subtitle:d.get("subtitle")||null,author_name:d.get("author"),description:d.get("description"),language:d.get("language"),edition:d.get("edition"),category_id:d.get("category"),cover_path:cp,file_path:fp,access_level:d.get("access"),status:"pending",author_id:session.user.id});
-  if(error)throw Error("Files uploaded but the book record could not be saved: "+error.message);
+  if(error)throw Error("Both files uploaded, but saving the book record failed: "+error.message);
   f.reset();selectedCover=null;selectedPdf=null;if(coverPreviewUrl)URL.revokeObjectURL(coverPreviewUrl);if(pdfPreviewUrl)URL.revokeObjectURL(pdfPreviewUrl);coverPreviewUrl=null;pdfPreviewUrl=null;
   $("coverpreview").innerHTML='<div class="preview-empty">Selected cover preview will appear here.</div>';$("pdfpreview").innerHTML='<div class="preview-empty">Selected manuscript preview will appear here.</div>';
-  localStorage.removeItem("tcl-book-draft-"+session.user.id);msg("submitmsg","Both files uploaded successfully. Your book is submitted for administrator review.",true);
- }catch(err){if(cu)await db.storage.from("book-covers").remove([cp]);if(fu)await db.storage.from("book-files").remove([fp]);msg("submitmsg",err.message||String(err))}
- finally{button.disabled=false;button.textContent="Publish submission"}
+  localStorage.removeItem("tcl-book-draft-"+session.user.id);msg("submitmsg","Success: both files are stored and the book is submitted for administrator review.",true);
+ }catch(err){
+  if(cu)await db.storage.from("book-covers").remove([cp]);if(fu)await db.storage.from("book-files").remove([fp]);
+  msg("submitmsg","Upload stopped: "+(err?.message||String(err))+". Your book has not been submitted. Please retry while the page remains open.");
+ }finally{button.disabled=false;button.textContent="Publish submission"}
 }
 async function mine(){const {data,error}=await db.from("books").select("title,status,access_level,created_at").eq("author_id",session.user.id).order("created_at",{ascending:false});$("dash").innerHTML="<h3>My submissions</h3>"+(error?esc(error.message):(data||[]).map(b=>'<div class="item"><b>'+esc(b.title)+'</b><span class="pill">'+esc(b.status)+" · "+esc(b.access_level)+'</span></div>').join("")||'<p class="muted">No submissions yet.</p>')}
 async function pending(){const {data,error}=await db.from("books").select("id,title,author_name,description,access_level").eq("status","pending").order("created_at");$("dash").innerHTML="<h3>Pending review</h3>"+(error?esc(error.message):(data||[]).map(b=>'<div class="item"><div><b>'+esc(b.title)+'</b><div class="muted tiny">'+esc(b.author_name)+' · '+esc(b.access_level)+'</div><p class="tiny">'+esc(b.description)+'</p></div><div class="actions"><button data-review="'+b.id+'" data-status="published">Approve</button><button class="secondary" data-review="'+b.id+'" data-status="rejected">Reject</button></div></div>').join("")||'<p class="muted">No pending submissions.</p>')}
