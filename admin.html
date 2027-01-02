@@ -8,11 +8,39 @@
 <section class="section"><div class="eyebrow">Explore the collection</div><h2>The public library</h2><p class="muted tiny">Published public books are free to read and download. No account required.</p><div class="toolbar"><input id="search" placeholder="Search titles, authors or descriptions"><select id="category"><option value="">All categories</option></select><button class="secondary" id="refresh">Refresh</button></div><div id="catalogue" class="grid"><div class="empty">Loading library…</div></div></section>
 <section class="panel" id="auth"><h2>Secure account access</h2><p class="muted tiny">Publisher accounts are created privately by the administrator. Readers only need an account when a restricted book has been shared with them.</p><div class="formgrid"><label class="field">Email<input id="email" type="email" autocomplete="username"></label><label class="field">Password<input id="password" type="password" autocomplete="current-password"></label></div><div class="actions" style="margin-top:12px"><button id="signin">Sign in</button><button id="reset" class="secondary">Password reset email</button><button id="signout" class="secondary hidden">Sign out</button></div><div id="authmsg" class="notice hidden"></div></section>
 <section class="panel hidden" id="workspace"><div class="eyebrow">Private workspace</div><h2 id="who">Dashboard</h2><p class="muted tiny" id="emailwho"></p><div class="tabs" id="tabs"></div><div id="dash"></div></section></main>
-<footer>© <span id="year"></span> The Congress Library · Private publisher and administrator workspace <span style="float:right"><a href="admin.html" style="color:#7b3038;text-decoration:underline;font-weight:650">Publisher / administrator sign in</a></span></footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+<footer>© <span id="year"></span> The Congress Library · Private publisher and administrator workspace</footer>
+<script>
+(async function(){
+const $=id=>document.getElementById(id);
+async function loadSupabase(){
+  if(window.supabase?.createClient)return true;
+  const sources=[
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "https://unpkg.com/@supabase/supabase-js@2"
+  ];
+  for(const src of sources){
+    try{
+      await new Promise((resolve,reject)=>{
+        const s=document.createElement("script");
+        s.src=src;s.async=true;s.onload=resolve;s.onerror=()=>reject(new Error("Could not load "+src));
+        document.head.appendChild(s);
+      });
+      if(window.supabase?.createClient)return true;
+    }catch(err){console.warn("Supabase library source failed",src,err)}
+  }
+  return false;
+}
+const libraryReady=await loadSupabase();
+if(!libraryReady){
+  const panel=$("authmsg");
+  if(panel){panel.textContent="The sign-in service could not load in this browser. Check your connection, refresh the page, or try another browser. No password has been sent.";panel.className="notice";panel.classList.remove("hidden")}
+  const button=$("signin");if(button){button.disabled=true;button.textContent="Sign-in service unavailable"}
+  const catalogue=$("catalogue");if(catalogue)catalogue.innerHTML='<div class="empty">The library service could not load. Please refresh or try another connection.</div>';
+  return;
+}
 const SUPABASE_URL="https://nssjwstnfpgxlexygrno.supabase.co";
 const SUPABASE_KEY="sb_publishable_owJ0S57M7bWuOAprNKAddg_obERVD6O";
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY),$=id=>document.getElementById(id);
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let session=null,profile=null,books=[],categories=[],tab="submit";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const msg=(id,t,ok=false)=>{$(id).textContent=t;$(id).className="notice"+(ok?" ok":"");$(id).classList.remove("hidden")};
@@ -41,4 +69,5 @@ document.addEventListener("click",e=>{let x=e.target.closest("[data-public]");if
 document.addEventListener("submit",e=>{if(e.target.id==="bookform")submitBook(e);if(e.target.id==="pubform")addPublisher(e);if(e.target.matches("[data-grant]"))grant(e)});
 window.addEventListener("hashchange",()=>{if(!session)$("auth").classList.toggle("hidden",location.hash!=="#staff")});if(location.pathname.endsWith("/admin.html")||location.hash==="#staff")$("auth").classList.remove("hidden");async function init(){$("year").textContent=new Date().getFullYear();try{await loadCategories();await loadBooks();await identity();db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_IN"||event==="SIGNED_OUT"||event==="USER_UPDATED")setTimeout(identity,0)})}catch(e){$("catalogue").innerHTML='<div class="empty">The library could not connect. Please refresh.</div>';console.error(e)}}
 init();
+})();
 </script></body></html>
