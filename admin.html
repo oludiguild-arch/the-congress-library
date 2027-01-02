@@ -59,8 +59,8 @@ document.addEventListener("change",e=>{
   selectedCover=file;if(coverPreviewUrl)URL.revokeObjectURL(coverPreviewUrl);coverPreviewUrl=URL.createObjectURL(file);
   $("coverpreview").innerHTML='<div class="file-meta"><b>Cover:</b> '+esc(file.name)+' · '+(file.size/1048576).toFixed(2)+' MB</div><img src="'+coverPreviewUrl+'" alt="Selected cover preview"><div class="file-meta">Confirm this is the correct book cover.</div>';
  }else if(e.target.name==="file"){
-  selectedPdf=file;if(pdfPreviewUrl)URL.revokeObjectURL(pdfPreviewUrl);pdfPreviewUrl=URL.createObjectURL(file);
-  $("pdfpreview").innerHTML='<div class="file-meta"><b>Manuscript:</b> '+esc(file.name)+' · '+(file.size/1048576).toFixed(2)+' MB</div><iframe title="PDF manuscript preview" src="'+pdfPreviewUrl+'#toolbar=1&view=FitH"></iframe><div class="file-meta">Check the pages above before submitting.</div>';
+  selectedPdf=file;
+  $("pdfpreview").innerHTML='<div class="file-meta"><b>PDF selected and held in the form:</b> '+esc(file.name)+' · '+(file.size/1048576).toFixed(2)+' MB</div><div class="notice ok">The manuscript is selected. It will be sent to secure storage when you press “Publish submission”. This preview does not open or download the file.</div>';
  }
 });
 document.addEventListener("input",e=>{if(e.target.form?.id==="bookform"&&e.target.name&&e.target.type!=="file"){const key="tcl-book-draft-"+session.user.id;let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(_){}saved[e.target.name]=e.target.value;localStorage.setItem(key,JSON.stringify(saved))}});document.addEventListener("change",e=>{if(e.target.form?.id==="bookform"&&e.target.name&&e.target.type!=="file"){const key="tcl-book-draft-"+session.user.id;let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(_){}saved[e.target.name]=e.target.value;localStorage.setItem(key,JSON.stringify(saved))}});
@@ -78,7 +78,7 @@ async function ensureTus(){
 }
 async function resumableUpload(bucket,path,file,onProgress){
  const type=bucket==="book-files"?"application/pdf":(file.type||"application/octet-stream");
- if(file.size<=5*1024*1024){
+ if(file.size<=6*1024*1024){
   const {data,error}=await db.auth.getSession();if(error)throw error;if(!data.session?.access_token)throw Error("Your staff session has expired. Sign in again.");
   const result=await db.storage.from(bucket).upload(path,file,{contentType:type,cacheControl:"3600",upsert:false});
   if(result.error)throw Error("Storage upload failed: "+result.error.message);onProgress(100,file.size,file.size);return {path};
@@ -110,7 +110,6 @@ async function submitBook(e){
  button.disabled=true;const id=crypto.randomUUID(),prefix=session.user.id+"/"+id,safe=n=>n.replace(/[^a-zA-Z0-9._-]/g,"_"),cp=prefix+"-"+safe(cover.name),fp=prefix+"-"+safe(file.name);let cu=false,fu=false;
  try{
   button.textContent="Preparing upload…";msg("submitmsg","Preparing a resumable upload. Your files can retry automatically if the connection drops.");
-  await ensureTus();
   button.textContent="Uploading cover…";
   await resumableUpload("book-covers",cp,cover,(pct,sent,total)=>msg("submitmsg","Uploading cover: "+pct+"% ("+(sent/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB)."));
   cu=true;
