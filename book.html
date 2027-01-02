@@ -29,6 +29,7 @@
 .reader.reading-mode .scroll-page.loading{color:#777;align-items:center;padding:40px 8px}
 #exitReading{display:none}
 @media(max-width:680px){.reader.reading-mode #continuousPages{padding-top:8px}.reader.reading-mode .scroll-page{padding:0;margin-bottom:2px}.reader.reading-mode .readerbar{padding:7px 10px}}.readerbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}.pagebox{background:#f4f1ef;border-radius:8px;padding:14px;min-height:300px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}.pagebox canvas{max-width:100%;height:auto;box-shadow:0 2px 12px #0002;background:white}.status{padding:12px;border-radius:8px;background:#f5eeee;color:#72343a;margin:12px 0}.status.ok{background:#eaf4ed;color:#17613f}input{font:inherit;border:1px solid #d6cfcc;border-radius:7px;padding:8px;width:76px}footer{color:var(--muted);font-size:12px;margin-top:30px;border-top:1px solid var(--line)}@media(max-width:680px){.layout{grid-template-columns:1fr}.cover{max-height:260px}.panel{padding:15px}.head,main,footer{padding-left:14px;padding-right:14px}}
+.share-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.58);display:grid;place-items:center;padding:18px}.share-overlay[hidden]{display:none!important}.share-sheet{width:min(100%,430px);background:#fff;color:#222;border-radius:16px;padding:20px;box-shadow:0 18px 60px rgba(0,0,0,.28)}.share-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:18px}.share-heading button{font-size:22px;padding:4px 12px}.share-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.share-grid button{min-height:46px;background:#f0ecea;color:#222;border:1px solid #e4ddda}.share-grid button:first-child,.share-grid button:last-child{grid-column:1/-1;background:var(--red);color:#fff;border:0}.share-sheet .tiny{font-size:12px}
 </style>
 </head>
 <body>
@@ -40,6 +41,21 @@
 <aside class="panel"><img id="cover" class="cover" alt="Book cover"><div class="actions"><button id="readBtn">Read Online</button><button id="downloadBtn" class="secondary">Download PDF</button></div><button id="shareBtn" class="secondary" style="width:100%">Share this book</button></aside>
 <article class="panel"><div class="eyebrow">The Congress Library · Public book</div><h1 id="title"></h1><p class="muted" id="author"></p><p id="description"></p><p class="muted" id="edition"></p><p class="muted" id="language"></p><div class="status ok">Free to read online. No publisher account is needed.</div></article>
 </section>
+<div id="shareDialog" class="share-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="shareHeading">
+ <div class="share-sheet">
+  <div class="share-heading"><strong id="shareHeading">Share this book</strong><button type="button" class="secondary" id="closeShare" aria-label="Close share options">×</button></div>
+  <p class="muted tiny" id="shareBookTitle"></p>
+  <div class="share-grid">
+   <button type="button" class="secondary" id="shareDevice">More sharing options</button>
+   <button type="button" class="secondary" id="shareWhatsApp">WhatsApp</button>
+   <button type="button" class="secondary" id="shareTelegram">Telegram</button>
+   <button type="button" class="secondary" id="shareFacebook">Facebook</button>
+   <button type="button" class="secondary" id="shareEmail">Email</button>
+   <button type="button" class="secondary" id="copyBookLink">Copy book link</button>
+  </div>
+  <p class="muted tiny" id="shareStatus" aria-live="polite"></p>
+ </div>
+</div>
 <section class="panel reader" id="reader" hidden>
 <div class="readerbar"><div><strong>Online book reader</strong><div class="muted" id="pageLabel">Preparing pages…</div></div><div class="controls"><button class="secondary" id="zoomOut" aria-label="Zoom out">−</button><span id="zoomReadout" aria-live="polite">100%</span><button class="secondary" id="zoomIn" aria-label="Zoom in">+</button><button class="secondary" id="zoomReset" aria-label="Reset zoom">100%</button><button class="secondary" id="zoomMax" aria-label="Set zoom to maximum 250 percent">250%</button><button class="secondary" id="fullScreen">Full-screen scroll reading</button><button id="exitReading">Exit reading</button></div></div>
 <div class="controls" id="pageControls"><button id="previous" class="secondary">Previous page</button><label>Page <input id="pageNumber" type="number" min="1" value="1"></label><span id="totalPages" class="muted"></span><button id="next">Next page</button></div>
@@ -70,7 +86,18 @@ try{
  let downloadUrl=signed.data.signedUrl;
  $("downloadBtn").onclick=()=>{const a=document.createElement("a");a.href=downloadUrl;a.download=(book.title||"book")+".pdf";a.target="_blank";document.body.appendChild(a);a.click();a.remove()};
  $("readBtn").onclick=()=>{$("reader").hidden=false;$("reader").scrollIntoView({behavior:"smooth"});if(!pdf)loadPdf(downloadUrl)};
- $("shareBtn").onclick=async()=>{const share={title:book.title,text:"Read "+book.title+" at The Congress Library",url:location.href};try{if(navigator.share)await navigator.share(share);else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(location.href);$("message").hidden=false;$("message").textContent="Book link copied.";setTimeout(()=>$("message").hidden=true,2500)}else prompt("Copy this book link:",location.href)}catch(e){if(e.name!=="AbortError")prompt("Copy this book link:",location.href)}};
+ $("shareBtn").onclick=()=>{ $("shareBookTitle").textContent=book.title||"The Congress Library";$("shareStatus").textContent="Choose how you would like to share this book."; $("shareDialog").hidden=false; };
+ $("closeShare").onclick=()=>{$("shareDialog").hidden=true};
+ $("shareDialog").addEventListener("click",e=>{if(e.target===$("shareDialog"))$("shareDialog").hidden=true});
+ const bookUrl=()=>location.href;
+ const shareText=()=> "Read "+(book.title||"this book")+" at The Congress Library";
+ const openShare=url=>window.open(url,"_blank","noopener,noreferrer");
+ $("shareDevice").onclick=async()=>{if(navigator.share){try{await navigator.share({title:book.title||"The Congress Library",text:shareText(),url:bookUrl()});$("shareDialog").hidden=true}catch(e){if(e.name!=="AbortError")$("shareStatus").textContent="Your device could not open its share menu. Choose another option below."}}else $("shareStatus").textContent="Your browser does not provide a system share menu. Choose WhatsApp, Telegram, Facebook, Email or Copy link.";
+ $("shareWhatsApp").onclick=()=>openShare("https://wa.me/?text="+encodeURIComponent(shareText()+" "+bookUrl()));
+ $("shareTelegram").onclick=()=>openShare("https://t.me/share/url?url="+encodeURIComponent(bookUrl())+"&text="+encodeURIComponent(shareText()));
+ $("shareFacebook").onclick=()=>openShare("https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(bookUrl()));
+ $("shareEmail").onclick=()=>{location.href="mailto:?subject="+encodeURIComponent("Read "+(book.title||"this book"))+"&body="+encodeURIComponent(shareText()+"\n"+bookUrl())};
+ $("copyBookLink").onclick=async()=>{try{await navigator.clipboard.writeText(bookUrl());$("shareStatus").textContent="Book link copied. You can now paste it into any app."}catch(e){$("shareStatus").textContent="Copy this link: "+bookUrl()}};
 }catch(e){$("book").hidden=true;$("message").hidden=false;$("message").textContent=e.message||"Unable to load this book."}
 async function loadPdf(fileUrl){$("readerStatus").textContent="Loading manuscript for online reading…";try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";pdf=await pdfjsLib.getDocument({url:fileUrl}).promise;$("reader").hidden=false;$("totalPages").textContent="of "+pdf.numPages;$("pageNumber").max=pdf.numPages;await renderPage();buildContinuousPages()}catch(e){$("readerStatus").textContent="The online reader could not load this PDF. You can still use Download PDF. "+(e.message||"")}}
 function buildContinuousPages(){const host=$("continuousPages");host.innerHTML="";scrollRendered.clear();if(scrollObserver)scrollObserver.disconnect();const token=++continuousRenderToken;scrollObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){const n=Number(entry.target.dataset.page);renderContinuousPage(n,entry.target,token);scrollObserver.unobserve(entry.target)}}},{root:$("reader"),rootMargin:"1100px 0px"});for(let n=1;n<=pdf.numPages;n++){const wrap=document.createElement("div");wrap.className="scroll-page loading";wrap.dataset.page=n;wrap.style.width=readingZoom+"%";wrap.style.minWidth="100%";wrap.textContent="Loading page "+n+"…";host.appendChild(wrap);scrollObserver.observe(wrap)}updateZoomReadout()}
