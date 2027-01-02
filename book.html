@@ -30,7 +30,7 @@
 (async()=>{
 const $=id=>document.getElementById(id),id=new URLSearchParams(location.search).get("id");
 $("year").textContent=new Date().getFullYear();
-const url="https://nssjwstnfpgxlexygrno.supabase.co",key="sb_publishable_owJ0S57m7bWuOAprNKAddg_obERVD6O";
+const url="https://nssjwstnfpgxlexygrno.supabase.co",key="sb_publishable_owJ0S57M7bWuOAprNKAddg_obERVD6O";
 if(!window.supabase||!window.pdfjsLib){$("message").textContent="The reading service could not load. Please refresh or try another browser.";return}
 const db=window.supabase.createClient(url,key);
 let book=null,pdf=null,page=1,scale=1.25,rendering=false;
