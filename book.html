@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#a51d2d"><title>Book | The Congress Library</title>
+<style>
+:root{--red:#a51d2d;--ink:#202020;--muted:#686868;--line:#e8e2df;--bg:#f7f6f4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Arial,sans-serif}header{background:#fff;border-bottom:1px solid var(--line)}.head,main,footer{max-width:1100px;margin:auto;padding:14px 20px}.brand{display:flex;gap:12px;align-items:center}.mark{width:45px;height:45px;border:1.5px solid var(--red);border-radius:50%;display:grid;place-items:center;color:var(--red);font-size:24px}.brand b{letter-spacing:.07em}.brand small{display:block;color:var(--muted);font-size:11px}.back{display:inline-block;margin:18px 0;color:var(--red);text-decoration:none;font-weight:650}.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px}.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:20px}.cover{width:100%;max-height:360px;object-fit:contain;background:#f2efed;border-radius:8px}.eyebrow{font-size:11px;color:var(--red);font-weight:800;letter-spacing:.13em;text-transform:uppercase}h1{font:clamp(30px,5vw,43px)/1.12 Georgia,serif;margin:8px 0}.muted{color:var(--muted)}.actions,.controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:16px 0}button{border:0;border-radius:8px;background:var(--red);color:white;padding:10px 15px;font-weight:650;cursor:pointer}button.secondary{background:#eee9e7;color:#222}button:disabled{opacity:.45;cursor:not-allowed}.reader{margin-top:22px}.readerbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}.pagebox{background:#f4f1ef;border-radius:8px;padding:14px;min-height:300px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}.pagebox canvas{max-width:100%;height:auto;box-shadow:0 2px 12px #0002;background:white}.status{padding:12px;border-radius:8px;background:#f5eeee;color:#72343a;margin:12px 0}.status.ok{background:#eaf4ed;color:#17613f}input{font:inherit;border:1px solid #d6cfcc;border-radius:7px;padding:8px;width:76px}footer{color:var(--muted);font-size:12px;margin-top:30px;border-top:1px solid var(--line)}@media(max-width:680px){.layout{grid-template-columns:1fr}.cover{max-height:260px}.panel{padding:15px}.head,main,footer{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<header><div class="head"><div class="brand"><div class="mark">✍</div><div><b>THE CONGRESS LIBRARY</b><small>Read Freely. Publish Freely. Share Knowledge.</small></div></div></div></header>
+<main>
+<a class="back" href="./">← Back to the public library</a>
+<div id="message" class="status">Loading book details…</div>
+<section id="book" class="layout" hidden>
+<aside class="panel"><img id="cover" class="cover" alt="Book cover"><div class="actions"><button id="readBtn">Read Online</button><button id="downloadBtn" class="secondary">Download PDF</button></div><button id="shareBtn" class="secondary" style="width:100%">Share this book</button></aside>
+<article class="panel"><div class="eyebrow">The Congress Library · Public book</div><h1 id="title"></h1><p class="muted" id="author"></p><p id="description"></p><p class="muted" id="edition"></p><p class="muted" id="language"></p><div class="status ok">Free to read online. No publisher account is needed.</div></article>
+</section>
+<section class="panel reader" id="reader" hidden>
+<div class="readerbar"><div><strong>Online book reader</strong><div class="muted" id="pageLabel">Preparing pages…</div></div><div class="controls"><button class="secondary" id="zoomOut" aria-label="Zoom out">−</button><button class="secondary" id="zoomIn" aria-label="Zoom in">+</button><button class="secondary" id="fullScreen">Full screen</button></div></div>
+<div class="controls"><button id="previous" class="secondary">Previous page</button><label>Page <input id="pageNumber" type="number" min="1" value="1"></label><span id="totalPages" class="muted"></span><button id="next">Next page</button></div>
+<div class="pagebox" id="pagebox"><canvas id="pdfCanvas"></canvas></div>
+<div id="readerStatus" class="muted tiny">The manuscript is rendered here on the website.</div>
+</section>
+</main>
+<footer>© <span id="year"></span> The Congress Library · Independent public digital library</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script>
+(async()=>{
+const $=id=>document.getElementById(id),id=new URLSearchParams(location.search).get("id");
+$("year").textContent=new Date().getFullYear();
+const url="https://nssjwstnfpgxlexygrno.supabase.co",key="sb_publishable_owJ0S57m7bWuOAprNKAddg_obERVD6O";
+if(!window.supabase||!window.pdfjsLib){$("message").textContent="The reading service could not load. Please refresh or try another browser.";return}
+const db=window.supabase.createClient(url,key);
+let book=null,pdf=null,page=1,scale=1.25,rendering=false;
+if(!id){$("message").textContent="No book was specified. Return to the public library.";return}
+try{
+ const {data,error}=await db.from("books").select("id,title,author_name,description,language,edition,cover_path,file_path,access_level,status,categories(name)").eq("id",id).eq("status","published").eq("access_level","public").single();
+ if(error||!data)throw new Error("This book is unavailable or is not publicly published.");
+ book=data;$("title").textContent=book.title;$("author").textContent="By "+book.author_name;$("description").textContent=book.description||"No description supplied.";$("edition").textContent=book.edition?"Edition: "+book.edition:"";$("language").textContent=book.language?"Language: "+book.language:"";
+ if(book.cover_path)$("cover").src=db.storage.from("book-covers").getPublicUrl(book.cover_path).data.publicUrl;else $("cover").hidden=true;
+ $("book").hidden=false;$("message").hidden=true;
+ const signed=await db.storage.from("book-files").createSignedUrl(book.file_path,3600);
+ if(signed.error)throw signed.error;
+ let downloadUrl=signed.data.signedUrl;
+ $("downloadBtn").onclick=()=>{const a=document.createElement("a");a.href=downloadUrl;a.download=(book.title||"book")+".pdf";a.target="_blank";document.body.appendChild(a);a.click();a.remove()};
+ $("readBtn").onclick=()=>{$("reader").hidden=false;$("reader").scrollIntoView({behavior:"smooth"});if(!pdf)loadPdf(downloadUrl)};
+ $("shareBtn").onclick=async()=>{const share={title:book.title,text:"Read "+book.title+" at The Congress Library",url:location.href};try{if(navigator.share)await navigator.share(share);else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(location.href);$("message").hidden=false;$("message").textContent="Book link copied.";setTimeout(()=>$("message").hidden=true,2500)}else prompt("Copy this book link:",location.href)}catch(e){if(e.name!=="AbortError")prompt("Copy this book link:",location.href)}};
+}catch(e){$("book").hidden=true;$("message").hidden=false;$("message").textContent=e.message||"Unable to load this book."}
+async function loadPdf(fileUrl){$("readerStatus").textContent="Loading manuscript for online reading…";try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";pdf=await pdfjsLib.getDocument({url:fileUrl}).promise;$("reader").hidden=false;$("totalPages").textContent="of "+pdf.numPages;$("pageNumber").max=pdf.numPages;await renderPage()}catch(e){$("readerStatus").textContent="The online reader could not load this PDF. You can still use Download PDF. "+(e.message||"")}}
+async function renderPage(){if(!pdf||rendering)return;rendering=true;try{const p=await pdf.getPage(page),viewport=p.getViewport({scale});const canvas=$("pdfCanvas"),ctx=canvas.getContext("2d");canvas.width=viewport.width;canvas.height=viewport.height;canvas.style.width=Math.min(viewport.width, $("pagebox").clientWidth-12)+"px";canvas.style.height="auto";await p.render({canvasContext:ctx,viewport}).promise;$("pageLabel").textContent="Page "+page+" of "+pdf.numPages;$("pageNumber").value=page;$("previous").disabled=page<=1;$("next").disabled=page>=pdf.numPages;$("readerStatus").textContent="You are reading inside The Congress Library."}catch(e){$("readerStatus").textContent="Page could not be rendered: "+e.message}finally{rendering=false}}
+$("previous").onclick=()=>{if(page>1){page--;renderPage()}};$("next").onclick=()=>{if(pdf&&page<pdf.numPages){page++;renderPage()}};$("pageNumber").onchange=()=>{if(pdf){page=Math.max(1,Math.min(pdf.numPages,Number($("pageNumber").value)||1));renderPage()}};$("zoomIn").onclick=()=>{scale=Math.min(2.5,scale+.15);renderPage()};$("zoomOut").onclick=()=>{scale=Math.max(.6,scale-.15);renderPage()};$("fullScreen").onclick=()=>{const el=$("reader");if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
+})();
+</script>
+</body></html>
