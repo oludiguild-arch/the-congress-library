@@ -92,7 +92,7 @@ try{
  const bookUrl=()=>location.href;
  const shareText=()=> "Read "+(book.title||"this book")+" at The Congress Library";
  const openShare=url=>window.open(url,"_blank","noopener,noreferrer");
- $("shareDevice").onclick=async()=>{if(navigator.share){try{await navigator.share({title:book.title||"The Congress Library",text:shareText(),url:bookUrl()});$("shareDialog").hidden=true}catch(e){if(e.name!=="AbortError")$("shareStatus").textContent="Your device could not open its share menu. Choose another option below."}}else $("shareStatus").textContent="Your browser does not provide a system share menu. Choose WhatsApp, Telegram, Facebook, Email or Copy link.";
+ $("shareDevice").onclick=async()=>{if(navigator.share){try{await navigator.share({title:book.title||"The Congress Library",text:shareText(),url:bookUrl()});$("shareDialog").hidden=true}catch(e){if(e.name!=="AbortError")$("shareStatus").textContent="Your device could not open its share menu. Choose another option below."}}else $("shareStatus").textContent="Your browser does not provide a system share menu. Choose WhatsApp, Telegram, Facebook, Email or Copy link.";};
  $("shareWhatsApp").onclick=()=>openShare("https://wa.me/?text="+encodeURIComponent(shareText()+" "+bookUrl()));
  $("shareTelegram").onclick=()=>openShare("https://t.me/share/url?url="+encodeURIComponent(bookUrl())+"&text="+encodeURIComponent(shareText()));
  $("shareFacebook").onclick=()=>openShare("https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(bookUrl()));
